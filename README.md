@@ -17,7 +17,8 @@ curl -fsSL https://raw.githubusercontent.com/scott306lr/my-init-pipeline/main/bo
 
 A checklist opens with everything still to do ticked. Press **Enter** to run it
 (**space** ticks or unticks a line). Answer the questions that come up (gh
-login, Hugging Face cache folder), then follow the **Notes** printed at the end,
+login, which also lets git push and pull GitHub over https; Hugging Face cache
+folder), then follow the **Notes** printed at the end,
 usually:
 
 ```bash
@@ -31,7 +32,9 @@ Running it again is safe: anything already done is skipped.
 ## Everyday commands
 
 The first Run links `mip` (this checkout's `init.sh`) into `~/.local/bin`, so
-these work from any directory:
+these work from any directory. A server set up before `mip` existed gets it from
+one update run through the script itself:
+`~/my-init-pipeline/init.sh update run --upgrade`.
 
 | To | Run |
 |---|---|
