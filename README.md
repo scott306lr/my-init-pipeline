@@ -1,9 +1,11 @@
 # my-init-pipeline
 
 One command brings a fresh Linux server to my working setup, as my own user, no
-root needed: gh, Claude Code (with my synced `~/.claude`), Codex, herdr, uv and
-uv-managed Pythons, nvitop, zoxide, fzf, lazygit, delta, btop, dust, the Hugging
-Face CLI with a shared cache folder, and git's commit identity.
+root needed: the latest git and git-lfs, gh, Claude Code (with my synced
+`~/.claude`), Codex, herdr, uv and uv-managed Pythons, nvitop, zoxide, fzf,
+lazygit, delta, btop, dust, ripgrep, fd, jq, the Hugging Face CLI with a shared
+cache folder, and git's commit identity. Command-line Tools that conda-forge
+packages come from [pixi](https://pixi.sh) (`~/.pixi/bin`, first on PATH).
 
 ## Quick start
 
@@ -166,22 +168,29 @@ apply on this server), optional or deferred. Vocabulary: [GLOSSARY.md](GLOSSARY.
 
 ## Adding a Step
 
-1. Write `actions/mytool-install.sh`:
+1. Write `actions/mytool-install.sh`. A Tool packaged on conda-forge comes from
+   pixi ([ADR 0004](docs/adr/0004-pixi-for-command-line-tools.md)):
 
    ```bash
-   # summary: Install mytool into ~/.local/bin
-   # check:   mytool is on PATH
+   # summary: Install mytool
+   # check:   mytool on PATH is pixi's
 
-   check()   { have mytool; }       # 0 = done, 2 = not applicable here, else = to do
-   run()     { run_installer https://example.com/install.sh; }
-   upgrade() { mytool self-update; }
+   # shellcheck source=lib/pixi.sh
+   . "$MIP_ROOT/lib/pixi.sh"
+
+   check()   { pixi_exposes mytool; }  # 0 = done, 2 = not applicable here, else = to do
+   run()     { pixi_install mytool; }
+   upgrade() { pixi_update mytool; }
    note()    { [ "$1" = upgraded ] || echo "Log in with: mytool login"; }
    ```
+
+   A Tool with its own installer that updates itself (claude, uv) uses that
+   instead: `run() { run_installer https://example.com/install.sh; }`.
 
 2. Add it to `pipeline.conf`, with the Steps it needs:
 
    ```
-   mytool          mytool-install   path-env
+   mytool          mytool-install   pixi
    ```
 
 3. Try it:
@@ -226,6 +235,12 @@ uvx --from shellcheck-py==0.8.0.4 shellcheck -x init.sh bootstrap.sh lib/*.sh ac
 
 ## Known caveats
 
+- pixi's git reads its own system config (`~/.pixi/envs/git/etc/gitconfig`, which
+  holds its CA bundle) instead of `/etc/gitconfig`. The `git` Step adds an
+  include of `/etc/gitconfig` there; `pixi global update git` drops it, so after
+  updating git yourself run `./init.sh run git` (or use `./init.sh run --upgrade`).
+- conda-forge follows upstream releases within days, not hours, and packages
+  only the newest release line ([ADR 0004](docs/adr/0004-pixi-for-command-line-tools.md)).
 - herdr writes a SessionStart hook with this machine's absolute path into the
   shared `~/.claude/settings.json`. The `herdr` Step rewrites it to the `$HOME`
   form. Changes to herdr's hook script are real: publish them with `/sync-claude`.

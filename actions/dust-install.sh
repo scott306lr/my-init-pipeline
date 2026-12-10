@@ -1,15 +1,17 @@
 # summary: Install dust (what is using the disk: `dust ~` / `dust -d 2 /data`)
-# check:   dust is on PATH
-# notes:   Latest GitHub release, static musl build. No published checksums, so
-#          integrity rests on HTTPS from GitHub. Upgrade reinstalls the latest.
+# check:   dust on PATH is pixi's
+# notes:   conda-forge's dust, installed with `pixi global`; Upgrade moves it to
+#          conda-forge's latest. Deletes the copy earlier
+#          versions of the Pipeline put in ~/.local/bin.
 
-check() { have dust; }
+# shellcheck source=lib/pixi.sh
+. "$MIP_ROOT/lib/pixi.sh"
+
+check() { pixi_exposes dust; }
 
 run() {
-  local tag
-  tag="$(github_latest_tag bootandy/dust)"
-  install_release_binary "https://github.com/bootandy/dust/releases/download/$tag/dust-$tag-$(machine_arch)-unknown-linux-musl.tar.gz" dust
+  pixi_install dust "$HOME/.local/bin/dust"
   dust --version
 }
 
-upgrade() { run; }
+upgrade() { pixi_update dust; }

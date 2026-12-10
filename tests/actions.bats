@@ -112,8 +112,83 @@ setup_clone() {
   [[ "$output" == *"must be https or ssh"* ]]
 }
 
+# fake_pixi — a pixi whose `global install PKG` exposes PKG's command in
+# ~/.pixi/bin (git and git-lfs: the real ones, so git config works) and logs
+# each call to $T/events. ~/.pixi/bin goes first on PATH, as env.sh puts it.
+fake_pixi() {
+  fake_tool pixi <<'SH'
+echo "pixi $*" >>"$T/events"
+[ "$1 $2" = "global install" ] || exit 0
+case "$3" in git-delta) cmd=delta ;; fd-find) cmd=fd ;; ripgrep) cmd=rg ;; *) cmd="$3" ;; esac
+mkdir -p "$HOME/.pixi/bin" "$HOME/.pixi/envs/git/etc"
+case "$cmd" in
+  git) ln -sfn "$(PATH=/usr/bin:/bin command -v git)" "$HOME/.pixi/bin/git"
+       printf '[http]\n\tsslCAInfo = /x/cacert.pem\n' >"$HOME/.pixi/envs/git/etc/gitconfig" ;;
+  git-lfs) printf '#!/bin/sh\necho "git-lfs $*" >>"$T/events"\n[ "$1" = install ] && git config --global filter.lfs.process "git-lfs filter-process"\nexit 0\n' >"$HOME/.pixi/bin/git-lfs"
+           chmod +x "$HOME/.pixi/bin/git-lfs" ;;
+  *) printf '#!/bin/sh\necho %s 1.0\n' "$cmd" >"$HOME/.pixi/bin/$cmd"; chmod +x "$HOME/.pixi/bin/$cmd" ;;
+esac
+SH
+  export PATH="$HOME/.pixi/bin:$PATH"
+}
+
+@test "pixi: installs with no PATH edit and no ping into PIXI_HOME, then puts its bin/ on PATH" {
+  cat >"$T/pixi-install.sh" <<'SH'
+printf '%s %s %s\n' "$PIXI_HOME" "$PIXI_NO_PATH_UPDATE" "$PIXI_NO_TELEMETRY" >"$T/pixi-installer-env"
+mkdir -p "$PIXI_HOME/bin" && printf '#!/bin/sh\necho pixi 9.9\n' >"$PIXI_HOME/bin/pixi" && chmod +x "$PIXI_HOME/bin/pixi"
+SH
+  export MIP_PIXI_INSTALLER_URL="file://$T/pixi-install.sh"
+  run action pixi-install check
+  [ "$status" -eq 1 ]
+  action pixi-install run
+  [ "$(cat "$T/pixi-installer-env")" = "$HOME/.pixi 1 1" ]
+  grep -qF '"$HOME/.pixi/bin:$PATH"' "$HOME/.config/my-init-pipeline/env.sh"
+  action pixi-install check
+}
+
+@test "pixi Tools: each is done only when its command on PATH is pixi's, installs unpinned and updates" {
+  fake_tool rg 'echo system rg'                        # a copy elsewhere on PATH does not count
+  run action ripgrep-install check
+  [ "$status" -eq 1 ]
+  fake_pixi
+  local action pkg cmd
+  while read -r action pkg cmd; do
+    run action "$action" check
+    [ "$status" -eq 1 ] || { echo "$action: done before install"; return 1; }
+    action "$action" run
+    action "$action" check || { echo "$action: not done after run"; return 1; }
+    action "$action" upgrade
+    grep -qxF "pixi global install $pkg" "$T/events" && grep -qxF "pixi global update $pkg" "$T/events"
+  done <<'EOF'
+gh-install      gh        gh
+lazygit-install lazygit   lazygit
+btop-install    btop      btop
+dust-install    dust      dust
+ripgrep-install ripgrep   rg
+fd-install      fd-find   fd
+jq-install      jq        jq
+fzf-install     fzf       fzf
+zoxide-install  zoxide    zoxide
+delta-install   git-delta delta
+EOF
+}
+
+@test "pixi Tools: installing deletes the copies earlier versions of the Pipeline left in ~/.local" {
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/opt/gh/bin" "$HOME/.local/share/man/man1"
+  ln -s "$HOME/.local/opt/gh/bin/gh" "$HOME/.local/bin/gh"
+  touch "$HOME/.local/bin/lazygit" "$HOME/.local/bin/zoxide" "$HOME/.local/share/man/man1/zoxide-add.1" "$HOME/.local/bin/keep"
+  fake_pixi
+  action gh-install run
+  action lazygit-install run
+  action zoxide-install run
+  [ ! -e "$HOME/.local/opt/gh" ] && [ ! -L "$HOME/.local/bin/gh" ]
+  [ ! -e "$HOME/.local/bin/lazygit" ] && [ ! -e "$HOME/.local/bin/zoxide" ]
+  [ ! -e "$HOME/.local/share/man/man1/zoxide-add.1" ]
+  [ -e "$HOME/.local/bin/keep" ]
+}
+
 @test "delta: sets git's pager only when none is configured" {
-  fake_tool delta 'echo delta 0.0'
+  fake_pixi
   action delta-install run
   [ "$(git config --global --get core.pager)" = delta ]
   [ "$(git config --global --get interactive.diffFilter)" = "delta --color-only" ]
@@ -122,6 +197,37 @@ setup_clone() {
   action delta-install run
   [ "$(git config --global --get core.pager)" = less ]
   action delta-install check
+}
+
+@test "git: done only when pixi's git is first on PATH and reads /etc/gitconfig; an update's lost include comes back" {
+  run action git-install check                         # the system's git
+  [ "$status" -eq 1 ]
+  fake_pixi
+  action git-install run
+  local conf="$HOME/.pixi/envs/git/etc/gitconfig"
+  [ "$(git config --file "$conf" --get-all include.path)" = /etc/gitconfig ]
+  [ "$(git config --file "$conf" http.sslCAInfo)" = /x/cacert.pem ]
+  action git-install check
+  action git-install run                               # again: no second include
+  [ "$(git config --file "$conf" --get-all include.path)" = /etc/gitconfig ]
+
+  printf '[http]\n\tsslCAInfo = /x/cacert.pem\n' >"$conf"   # what `pixi global update git` leaves
+  run action git-install check
+  [ "$status" -eq 1 ]
+  action git-install upgrade
+  [ "$(git config --file "$conf" --get-all include.path)" = /etc/gitconfig ]
+}
+
+@test "git-lfs: turns on the lfs filter only when no config git reads has it" {
+  export GIT_CONFIG_NOSYSTEM=1                         # not this machine's /etc/gitconfig
+  fake_pixi
+  action git-install run
+  action git-lfs-install run
+  grep -qxF "git-lfs install --skip-repo" "$T/events"
+  action git-lfs-install check
+  : >"$T/events"
+  action git-lfs-install run
+  ! grep -q "git-lfs install" "$T/events"
 }
 
 @test "git-identity: sets only the unset half of the identity, keeps a hand-set one" {

@@ -1,16 +1,17 @@
 # summary: Install btop (CPU, memory, disk I/O and network monitor; nvitop covers GPUs)
-# check:   btop is on PATH
-# notes:   Latest GitHub release, static musl build; only the binary is installed
-#          (bundled themes are optional). No published checksums, so integrity
-#          rests on HTTPS from GitHub. Upgrade reinstalls the latest.
+# check:   btop on PATH is pixi's
+# notes:   conda-forge's btop, installed with `pixi global`; Upgrade moves it to
+#          conda-forge's latest. Deletes the copy earlier
+#          versions of the Pipeline put in ~/.local/bin.
 
-check() { have btop; }
+# shellcheck source=lib/pixi.sh
+. "$MIP_ROOT/lib/pixi.sh"
+
+check() { pixi_exposes btop; }
 
 run() {
-  local tag
-  tag="$(github_latest_tag aristocratos/btop)"
-  install_release_binary "https://github.com/aristocratos/btop/releases/download/$tag/btop-$(machine_arch)-unknown-linux-musl.tar.gz" btop
+  pixi_install btop "$HOME/.local/bin/btop"
   btop --version
 }
 
-upgrade() { run; }
+upgrade() { pixi_update btop; }

@@ -1,44 +1,17 @@
-# summary: Install GitHub CLI (gh) to ~/.local/opt/gh without root, linked into ~/.local/bin
-# check:   gh is on PATH
-# notes:   Follows https://blog.melashri.net/micro/gh-no-root/, but verifies the
-#          tarball against the release's checksums file and never edits ~/.bashrc
-#          (path-env owns PATH). Upgrade reinstalls only if a newer release exists.
+# summary: Install GitHub CLI (gh)
+# check:   gh on PATH is pixi's
+# notes:   conda-forge's gh, installed with `pixi global`; Upgrade moves it to
+#          conda-forge's latest. Deletes the copy earlier
+#          versions of the Pipeline put in ~/.local/opt/gh (linked from ~/.local/bin).
 
-check() { have gh; }
+# shellcheck source=lib/pixi.sh
+. "$MIP_ROOT/lib/pixi.sh"
+
+check() { pixi_exposes gh; }
 
 run() {
-  local arch tag ver tmp name
-  case "$(uname -m)" in
-    x86_64) arch=amd64 ;;
-    aarch64 | arm64) arch=arm64 ;;
-    armv7l) arch=armv6 ;;
-    *) die "unsupported architecture: $(uname -m)" ;;
-  esac
-  tag="$(github_latest_tag cli/cli)"
-  ver="${tag#v}"
-  name="gh_${ver}_linux_${arch}"
-  tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
-  info "downloading gh $ver ($arch)"
-  fetch "https://github.com/cli/cli/releases/download/$tag/$name.tar.gz" "$tmp/$name.tar.gz"
-  fetch "https://github.com/cli/cli/releases/download/$tag/gh_${ver}_checksums.txt" "$tmp/checksums.txt"
-  (cd "$tmp" && grep " $name.tar.gz\$" checksums.txt | sha256sum -c -)
-  tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
-  mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-  rm -rf "$HOME/.local/opt/gh"
-  mv "$tmp/$name" "$HOME/.local/opt/gh"
-  ln -sfn "$HOME/.local/opt/gh/bin/gh" "$HOME/.local/bin/gh"
+  pixi_install gh "$HOME/.local/bin/gh" "$HOME/.local/opt/gh"
   gh --version
 }
 
-upgrade() {
-  local current latest
-  current="$(gh --version | sed -n '1s/^gh version \([^ ]*\).*/\1/p')"
-  latest="$(github_latest_tag cli/cli)"
-  if [ "v$current" = "$latest" ]; then
-    info "gh $current is the latest"
-  else
-    info "gh $current -> ${latest#v}"
-    run
-  fi
-}
+upgrade() { pixi_update gh; }
