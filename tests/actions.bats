@@ -230,6 +230,62 @@ EOF
   ! grep -q "git-lfs install" "$T/events"
 }
 
+@test "path-env: links mip to this init.sh, which runs from any directory through the link" {
+  run action path-env check
+  [ "$status" -eq 1 ]
+  action path-env run
+  action path-env check
+  [ "$(readlink "$HOME/.local/bin/mip")" = "$ROOT/init.sh" ]
+  cd "$T"
+  MIP_CONF="$ROOT/pipeline.conf" MIP_ACTIONS_DIR="$ROOT/actions" run "$HOME/.local/bin/mip" describe path-env
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"action:      path-env ($ROOT/actions/path-env.sh)"* ]]
+}
+
+@test "path-env: a mip of your own (not a symlink) is left alone and fails the Step" {
+  mkdir -p "$HOME/.local/bin"
+  echo mine >"$HOME/.local/bin/mip"
+  run action path-env run
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not a symlink"* ]]
+  [ "$(cat "$HOME/.local/bin/mip")" = mine ]
+}
+
+# fake_gh — a gh logged in once $T/logged-in exists; setup-git writes what the
+# real one does (its own absolute path as github.com's helper), and every call
+# is logged to $T/events.
+fake_gh() {
+  fake_tool gh <<'SH'
+echo "gh $*" >>"$T/events"
+case "$1 $2" in
+  "auth status") [ -f "$T/logged-in" ] ;;
+  "auth login") touch "$T/logged-in" ;;
+  "auth setup-git")
+    git config --global --replace-all credential.https://github.com.helper ""
+    git config --global --add credential.https://github.com.helper "!$0 auth git-credential" ;;
+esac
+SH
+}
+
+@test "gh-auth: logs in only when needed (a human), then makes gh git's helper (no human)" {
+  fake_gh
+  action gh-auth interactive                           # not logged in: needs a human
+  : >"$T/events"
+  action gh-auth run
+  [ "$(events)" = "$(printf 'gh auth status\ngh auth login\ngh auth setup-git')" ]
+  action gh-auth check
+
+  : >"$T/events"
+  git config --global --replace-all credential.https://github.com.helper "!/old/gh auth git-credential"
+  run action gh-auth check                             # helper names a gh that is gone
+  [ "$status" -eq 1 ]
+  run action gh-auth interactive                       # still logged in: no human needed
+  [ "$status" -eq 1 ]
+  action gh-auth run
+  ! grep -q "auth login" "$T/events"
+  action gh-auth check
+}
+
 @test "git-identity: sets only the unset half of the identity, keeps a hand-set one" {
   run action git-identity check
   [ "$status" -eq 1 ]

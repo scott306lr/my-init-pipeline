@@ -30,24 +30,21 @@ Running it again is safe: anything already done is skipped.
 
 ## Everyday commands
 
-Run these from `~/my-init-pipeline`:
-
-```bash
-cd ~/my-init-pipeline
-```
+The first Run links `mip` (this checkout's `init.sh`) into `~/.local/bin`, so
+these work from any directory:
 
 | To | Run |
 |---|---|
-| Pick what to install or upgrade | `./init.sh run` |
-| Install everything, no checklist | `./init.sh run -y` |
-| Update this repo, then upgrade every installed tool | `./init.sh update run --upgrade` |
-| Update this repo, then pick in the checklist | `./init.sh update run` |
-| Install or redo one Step (and what it needs) | `./init.sh run herdr` |
-| Redo a Step that is already done | `./init.sh run --force codex` |
-| See every Step and whether it is done | `./init.sh list` |
-| Read what one Step does | `./init.sh describe hf-cache` |
-| Preview what a Run would do to each Step, changing nothing | `./init.sh run --dry-run` |
-| All commands and options | `./init.sh help` |
+| Pick what to install or upgrade | `mip run` |
+| Install everything, no checklist | `mip run -y` |
+| Update this repo, then upgrade every installed tool | `mip update run --upgrade` |
+| Update this repo, then pick in the checklist | `mip update run` |
+| Install or redo one Step (and what it needs) | `mip run herdr` |
+| Redo a Step that is already done | `mip run --force codex` |
+| See every Step and whether it is done | `mip list` |
+| Read what one Step does | `mip describe hf-cache` |
+| Preview what a Run would do to each Step, changing nothing | `mip run --dry-run` |
+| All commands and options | `mip help` |
 
 In the checklist, ticking a Step that is already done upgrades it, and Steps
 marked `opt` run only when you tick them.
@@ -61,26 +58,26 @@ private in `~/.cache/huggingface`. Pick the case that fits:
 **Your own folder, shared with every user** (no sudo needed):
 
 ```bash
-HF_CACHE_DIR=/shared/huggingface_cache HF_CACHE_SHARED=yes ./init.sh run hf-cache
+HF_CACHE_DIR=/shared/huggingface_cache HF_CACHE_SHARED=yes mip run hf-cache
 ```
 
 **A folder only root can create, or one every user should get by default** (asks
 for your sudo password):
 
 ```bash
-HF_CACHE_DIR=/shared/huggingface_cache ./init.sh run hf-export hf-cache
+HF_CACHE_DIR=/shared/huggingface_cache mip run hf-export hf-cache
 ```
 
 **A folder someone else already shared** (uses it as it is):
 
 ```bash
-HF_CACHE_DIR=/mnt/shared/huggingface_cache ./init.sh run hf-cache
+HF_CACHE_DIR=/mnt/shared/huggingface_cache mip run hf-cache
 ```
 
 **Just for you**, inside your home:
 
 ```bash
-HF_CACHE_DIR=$HOME/.cache/huggingface ./init.sh run hf-cache
+HF_CACHE_DIR=$HOME/.cache/huggingface mip run hf-cache
 ```
 
 **Move to another folder** (your downloads move with you; a shared folder keeps
@@ -88,7 +85,7 @@ its files). `--force hf-cache` redoes the Step even though it is done; the
 second `hf-cache` is the Step to run:
 
 ```bash
-HF_CACHE_DIR=/data/hf ./init.sh run --force hf-cache hf-cache
+HF_CACHE_DIR=/data/hf mip run --force hf-cache hf-cache
 ```
 
 **Root, without this repo** (shares the folder and makes it every user's default):
@@ -106,7 +103,7 @@ including model code that `trust_remote_code` runs.
 
 ```bash
 cat ~/.local/state/my-init-pipeline/runs/latest/<step>.log
-./init.sh run <step>
+mip run <step>
 ```
 
 An Interactive Step (gh-auth, hf-cache, hf-export) prints to your terminal; its
@@ -121,7 +118,7 @@ upstream also changed. See them, then keep or drop them:
 ```bash
 cd ~/my-init-pipeline
 git status                     # what is changed
-git stash && ./init.sh update  # set the changes aside, then update (git stash pop brings them back)
+git stash && mip update  # set the changes aside, then update (git stash pop brings them back)
 ```
 
 **New tools aren't found, or an old `HF_HOME` is still set.** Open a new
@@ -137,7 +134,7 @@ restart their server (`herdr server stop`, then `herdr`) for new panes to pick
 up changes.
 
 **`claude-config` didn't pull my setup changes.** `~/my-claude-setup` has
-uncommitted work; publish it with `/sync-claude`, then `./init.sh run --upgrade`.
+uncommitted work; publish it with `/sync-claude`, then `mip run --upgrade`.
 
 ## Settings
 
@@ -147,11 +144,11 @@ versions. Give one for a single Run by putting it in front of the command, as in
 the examples above:
 
 ```bash
-MANAGED_PYTHON_VERSIONS="3.11 3.12" ./init.sh run python
+MANAGED_PYTHON_VERSIONS="3.11 3.12" mip run python
 ```
 
 Prefer this over editing `config.sh`: a local edit there blocks `update` when
-upstream changes the file. An empty value (`VAR= ./init.sh …`) means "use the
+upstream changes the file. An empty value (`VAR= mip …`) means "use the
 default".
 
 ## How it works
@@ -161,7 +158,7 @@ default".
 runs only what isn't done, in dependency order and in parallel where it can.
 **Interactive** Steps take the terminal; without one they wait for a later Run.
 **Optional** Steps (`hf-export`, the only one using sudo) run only when you
-choose them. `./init.sh run --dry-run` prints the **Plan**: for each Step,
+choose them. `mip run --dry-run` prints the **Plan**: for each Step,
 whether the Run would run it, upgrade it, or skip it as done, na (does not
 apply on this server), optional or deferred. Vocabulary: [GLOSSARY.md](GLOSSARY.md). Design decisions:
 [docs/adr/](docs/adr/).
@@ -196,8 +193,8 @@ apply on this server), optional or deferred. Vocabulary: [GLOSSARY.md](GLOSSARY.
 3. Try it:
 
    ```bash
-   ./init.sh describe mytool
-   ./init.sh run mytool
+   mip describe mytool
+   mip run mytool
    ```
 
 Conventions every Action follows:
@@ -238,7 +235,7 @@ uvx --from shellcheck-py==0.8.0.4 shellcheck -x init.sh bootstrap.sh lib/*.sh ac
 - pixi's git reads its own system config (`~/.pixi/envs/git/etc/gitconfig`, which
   holds its CA bundle) instead of `/etc/gitconfig`. The `git` Step adds an
   include of `/etc/gitconfig` there; `pixi global update git` drops it, so after
-  updating git yourself run `./init.sh run git` (or use `./init.sh run --upgrade`).
+  updating git yourself run `mip run git` (or use `mip run --upgrade`).
 - conda-forge follows upstream releases within days, not hours, and packages
   only the newest release line ([ADR 0004](docs/adr/0004-pixi-for-command-line-tools.md)).
 - herdr writes a SessionStart hook with this machine's absolute path into the

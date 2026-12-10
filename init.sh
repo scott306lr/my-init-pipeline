@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # my-init-pipeline — bring a fresh server to the declared state, without root.
+# The path-env Step links this file as ~/.local/bin/mip: `mip run` works anywhere.
 #
 #   ./init.sh run [STEP...] [options]   run the Pipeline (or STEPs + what they require);
 #                                       on a terminal with no STEP, pick Steps first
@@ -28,7 +29,8 @@
 set -uo pipefail
 
 MIP_CALLER_PATH="$PATH"   # the invoking shell's PATH, before anything here changes it
-MIP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Through the `mip` symlink (path-env), BASH_SOURCE is the link: resolve it.
+MIP_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 MIP_CONF="${MIP_CONF:-$MIP_ROOT/pipeline.conf}"
 MIP_ACTIONS_DIR="${MIP_ACTIONS_DIR:-$MIP_ROOT/actions}"
 export MIP_ROOT MIP_CONF MIP_ACTIONS_DIR
